@@ -3469,6 +3469,19 @@ window.setTimeout(window.__dismissInviteLoader, 12000);
      motion is continuous no matter how unevenly scroll events land,
      and the loop stops dead once it has caught up. */
   var targetP = 0, shownP = 0, loopId = null, lastTs = 0;
+  /* the PACE CAP: the fastest the shown progress may ever travel
+     under the guest's own scrolling, in progress per second.
+     A slow, deliberate scroll moves the target slower than this,
+     so the scene follows the finger exactly as it always has;
+     a hard fling throws the target far ahead in an instant, and
+     the cap is what the scene then obeys — the cards turn one
+     after another at this one gentle pace (the whole journey
+     takes a good four seconds at the very fastest) instead of
+     flipping past in a blur, until the scene settles where the
+     guest actually landed. The page's own glides (the flap
+     tap's glide to the card) are exempt — they are already
+     timed by hand, and the cap must not stretch them. */
+  var PACE_MAX = 0.22;
   /* v6 fix 1: the petals NEVER change speed. The old code drove
      their CSS duration from the scroll velocity, and changing a
      running CSS animation's duration RESTARTS it — that restart
@@ -3494,7 +3507,19 @@ window.setTimeout(window.__dismissInviteLoader, 12000);
       if (shownP < 0.02 && pushT() < 1) loopId = window.requestAnimationFrame(loopStep);
       return;
     }
-    shownP += diff * (1 - Math.exp(-dt / 85));
+    var stepP = diff * (1 - Math.exp(-dt / 85));
+    /* pace cap (see PACE_MAX above): while the page's own glide
+       to the card is running (animId set) the step is left alone;
+       under the guest's hand it may not exceed the cap, in
+       either direction — a fling up is paced exactly like a
+       fling down. Near the target the eased step falls below
+       the cap on its own, so arrivals still settle softly. */
+    if (animId === null){
+      var maxStep = PACE_MAX * dt / 1000;
+      if (stepP > maxStep) stepP = maxStep;
+      else if (stepP < -maxStep) stepP = -maxStep;
+    }
+    shownP += stepP;
     render(shownP);
     loopId = window.requestAnimationFrame(loopStep);
   }
